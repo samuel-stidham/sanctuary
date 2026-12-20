@@ -45,7 +45,7 @@ pub fn run(globals: &Globals) -> Result<(), Error> {
     // that file as stale would destroy every secret for good.
     ensure_vault_on_identity(globals, &old_key, &identity_path, &staged_path)?;
 
-    let new_key = age::x25519::Identity::generate();
+    let new_key = crate::key::generate();
 
     // The new identity is written beside the old one before the vault
     // transaction, so a crash can never leave re-encrypted envelopes

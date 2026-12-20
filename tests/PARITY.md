@@ -1,7 +1,7 @@
 # Test parity with the Go original
 
 The conformance suite in `tests/conformance/` ports the Go test suite
-of safetybox v4.0.3, commit `f057803`. `make parity` checks this
+of safetybox v4.1.0, commit `7e480a7`. `make parity` checks this
 ledger against the Go source, so it cannot drift.
 
 ## How a Go test becomes a Rust test
@@ -55,7 +55,7 @@ difference is deliberate, and the suite pins it for each binary.
 | What | Go original | Rust port |
 | --- | --- | --- |
 | Command name, in help and in hints | `safetybox` | `sanctuary` |
-| Version line | `safetybox version v4.0.3` | `sanctuary 0.1.2 (Rust, compatible with safetybox v4.0.3)` |
+| Version line | `safetybox version v4.1.0` | `sanctuary 0.1.3 (Rust, compatible with safetybox v4.1.0)` |
 | Banner and name on the root help page | `SAFETYBOX` in figlet, then `Safetybox` and the version | `SANCTUARY` in the same font, then `Sanctuary` and the version. The gradient is the same. |
 | Help layout | cobra | laid out by the port, in clap's vocabulary |
 | Wording of an unknown flag or an unknown command | cobra | clap, cut to one line. A miscounted command line reads the same in both. |
@@ -65,7 +65,7 @@ difference is deliberate, and the suite pins it for each binary.
 | A file that is not an age file, after the shared `identity decrypt failed:` or `envelope decrypt failed:` | the Go `age` library's complaint | the `age` crate's complaint. A wrong passphrase reads the same in both. |
 | Locking the decrypted identity in memory fails | the process panics | the read goes on with the bytes unlocked, and they are still wiped |
 | The order of variables in the environment `exec` gives the child | inherited order, with each injected variable last | sorted by name. The set of variables and their values is the same. |
-| A stored recipient that does not parse, after the shared `malformed recipient "...":` | the Go `age` library's reason | the `age` crate's reason. An upper-case recipient reads `invalid type "AGE"` in both. |
+| A stored recipient that does not parse, after the shared `malformed recipient "...":` | the Go `age` library's reason | the `age` crate's reason, with one exception. Sound bech32 of another type reads `invalid type "<type>"`, as in the Go original. The type is the text before the last `1`, as written. An upper-case recipient reads `invalid type "AGE"` in both, and a post-quantum one reads `invalid type "age1pq"` in both. A bad checksum, mixed case, a bad character, or a type longer than 83 characters keeps each library's own reason. |
 | A secret name in the vault that is not UTF-8, quoted in an error | the bad byte as `\xff` | the replacement character as `\ufffd`. Result output shows the replacement character in both. |
 | A passphrase that is not UTF-8 | accepted | refused with `passphrase is not valid UTF-8`, because the `age` crate takes a passphrase as a string |
 
@@ -127,6 +127,12 @@ every format, usage errors, the prompts on a real terminal, the bytes
 of the envelope frame and the schema, and `--expires` and stdin
 parsing.
 
+The eight tests of the `interop` module have no Go counterpart either.
+Each drives both binaries against one vault, so each needs the Go
+binary. They run under `make test-oracle`. Under plain `cargo test`
+there is no Go binary to pair with. Each of the eight returns at once
+and checks nothing, and cargo still counts it as passed.
+
 ## Changes to the harness
 
 The suite is never edited to make the port pass. One change fixed a
@@ -148,3 +154,6 @@ each of them.
 | `cli::terminal_help_is_plain_under_ci` was added, and the harness now removes `CI` from every run. | The first CI run found the Go version drops terminal color while `CI` is set, and the port did not. Both binaries pass it. |
 | `cli::usage_errors_are_one_error_record` now pins the wording of a miscounted command line for both binaries. | safetybox v4.0.3 words it with its own validator, and the port uses the same words. Only an unknown flag or command is still worded per binary. |
 | `tamper::set_refuses_a_stored_recipient_that_is_not_canonical` was added. | A review found that the port accepted an upper-case stored recipient, which the Go original refuses. |
+| `tamper::set_names_the_type_of_a_stored_recipient_of_the_wrong_type` was added. | The move to `age 0.13.0` changed the reason the port gave for an upper-case stored recipient. A post-quantum recipient already read differently in the two binaries. The port now gives the Go original's reason for both. The test pins the whole stderr line for each, and both binaries pass it. |
+| The `interop` module was added, with eight tests. | Each drives both binaries against one vault, in both orders. The check across the two binaries was done by hand until then, as `PORTING.md` records. The tests need both binaries, so they run under `make test-oracle`. Under plain `cargo test` there is no Go binary to pair with. Each returns at once and checks nothing, and cargo still counts it as passed. |
+| `support::sandboxed_as`, `Fixture::command_as`, and the module `support::key` were added. | The first two give a named binary the sandbox and the command line of every other test. `interop` runs both binaries through them. `support::key` holds the two X25519 items `age 0.13.0` deprecates, with the lint allowance for them. No expectation of an existing test changed. |

@@ -8,7 +8,7 @@ The Go test suite cannot run against a Rust binary, and Rust unit
 tests cannot run against Go. The conformance suite is the one suite
 both binaries run, so parity is proven there.
 
-1. `make test-oracle` passes every test, 245 since the move to safetybox v4.0.3. The Go reference still agrees
+1. `make test-oracle` passes every test, 254 since the move to safetybox v4.1.0. The Go reference still agrees
    with every expectation, so no test was bent to fit the port.
 2. `cargo test --test conformance <filter>` passes for the step's
    filters, against the Rust binary.
@@ -421,16 +421,199 @@ vault and its directory keep that name.
 
 245 of 245 pass against both binaries.
 
+## Moving to safetybox v4.1.0
+
+safetybox v4.1.0 is a dependency refresh. No command, flag, JSON
+output, or on-disk format changed. Against v4.0.3 its Go source
+differs in comments and one test failure message. No Go test was
+added, removed, or renamed. The reference moved to that tag, commit
+`7e480a7`, and `src/reference.rs` names it. `sanctuary` is now 0.1.3.
+
+The Go release moves `filippo.io/age` from v1.3.2 to v1.4.0. Version
+1.4.0 of that library deprecates two functions safetybox calls,
+because X25519 keys are not post-quantum. `GenerateX25519Identity`
+generates an X25519 key, and `ParseX25519Recipient` parses an X25519
+recipient. Parsing an X25519 identity is not deprecated. safetybox
+keeps X25519 keys, because the key type is part of the on-disk format.
+
+`sanctuary` moved these crates:
+
+- `age` from 0.12.1 to 0.13.0.
+- `rusqlite` from 0.43.0 to 0.44.0. That moves the bundled SQLite
+  from 3.54.1 to 3.55.0. safetybox v4.1.0 stays on SQLite 3.54.1.
+  Both programs still read and write one vault, and the `interop`
+  tests below check that.
+- In `Cargo.lock` alone, `clap` from 4.6.8 to 4.6.10, `serde` from
+  1.0.229 to 1.0.230, and `serde_json` from 1.0.154 to 1.0.157.
+  `serde_json` is a dev dependency.
+- `Cargo.lock` held 195 packages and now holds 189. The old lock held
+  12 names in two versions, and the new lock holds 3.
+- The lock gained 17 names: `autocfg`, `base64ct`, `cmov`, `cpubits`,
+  `ctutils`, `module-lattice`, `num-traits`, `p384`, `p521`, `pkcs8`,
+  `primefield`, `shake`, `spki`, `sponge-cursor`, `turboshake`,
+  `wnaf`, and `x-wing`.
+- The lock dropped 14 names: `aes`, `aes-gcm`, `ctr`, `generic-array`,
+  `ghash`, `lazy_static`, `opaque-debug`, `polyval`, `ppv-lite86`,
+  `rand_chacha`, `version_check`, `wasi`, `zerocopy`, and
+  `zerocopy-derive`.
+- `cargo audit` reports nothing against any of the 17 new names. Its
+  result for the whole lock is below.
+
+The crate moves forced these changes:
+
+- `rusqlite 0.44.0` types an SQLite error code as a non-zero integer.
+  `describe_sqlite` in `src/vault/mod.rs` takes its plain value. The
+  text it prints did not change.
+- `age 0.13.0` deprecates two X25519 items `sanctuary` uses:
+  `age::x25519::Identity::generate` and `age::x25519::Recipient`.
+  `sanctuary` keeps X25519 keys, as safetybox v4.1.0 does. The key
+  type is part of the vault and identity formats the two share. The
+  lint allowance for those two items lives in two files:
+  `src/key.rs` for the crate and `tests/conformance/support/key.rs`
+  for the harness. Every other deprecation still fails `make lint`.
+- `age 0.13.0` puts X25519 behind its `legacy` feature. That feature
+  is on by default today, and the crate's changelog says to expect it
+  off by default later. `Cargo.toml` now names it.
+- `age` and `rusqlite` types appear in the library's public API. One
+  `age` example is `open` in `src/envelope.rs`. It takes
+  `identity: &Identity`, and `Identity` there is
+  `age::x25519::Identity`. One `rusqlite` example is `vault::Error`
+  in `src/vault/mod.rs`. Two of its variants hold a field
+  `source: rusqlite::Error`. The `age` and `rusqlite` moves therefore
+  change the library's API under a patch version. The library is
+  internal to the `sanctuary` command, and the crate docs in
+  `src/lib.rs` now say so. On 2026-12-19 the page
+  `https://crates.io/crates/sanctuary/reverse_dependencies` read
+  "This crate is not used as a dependency in any other crate on
+  crates.io."
+
+The `age` move changed one message, and this work restored it. The
+same fix closed one older difference. Both concern a stored recipient
+of the wrong type. The stored recipient is the row `recipient` in the
+vault's `vault_meta` table.
+
+- With `age 0.12.1` an upper-case copy of the recipient read
+  `invalid type "AGE"` in both programs. `age 0.13.0` compares the
+  type case-sensitively, so `sanctuary` would have read
+  `incorrect HRP`. It reads `invalid type "AGE"` again.
+- A post-quantum recipient, `age1pq1...`, read
+  `invalid type "age1pq"` in the Go version and `incorrect HRP` in
+  `sanctuary`. That was true before this move. It now reads
+  `invalid type "age1pq"` in both. The `age-keygen` command makes
+  post-quantum keys by default now, so this is the likeliest wrong
+  recipient.
+- Text that is sound bech32 of another type now reads
+  `invalid type "<type>"` in both programs. The type is the text
+  before the last `1`, as written. Every other malformed shape still
+  carries each age library's own reason. A bad checksum, mixed case,
+  and a bad character are such shapes. Both programs refuse the write
+  in every case.
+- `tamper::set_names_the_type_of_a_stored_recipient_of_the_wrong_type`
+  is new and passes against both binaries. It pins the whole stderr
+  line for the upper-case case and the post-quantum case.
+- The writer of the fix reported one case left over, and a review
+  reproduced it with both binaries. A type of 84 characters reads
+  `invalid type` in the Go version and `invalid Bech32 encoding` in
+  `sanctuary`. A type of 83 characters reads `invalid type` in both.
+  Both programs exit 1 and store nothing. The Rust `bech32` crate
+  refuses a type longer than 83 characters, and the Go decoder sets
+  no limit. The longer type falls under each library's own reason.
+
+`cargo audit` on the new `Cargo.lock` reports 0 vulnerabilities, with
+no exception. That closes the item "After the second review" left
+open. On the old lock it reported five:
+
+- RUSTSEC-2026-0387, against `crypto-bigint 0.5.5`. The new lock
+  holds `crypto-bigint 0.7.12`.
+- RUSTSEC-2026-0620, against `curve25519-dalek 4.1.3`. The new lock
+  holds `curve25519-dalek 5.1.0`.
+- RUSTSEC-2026-0650, RUSTSEC-2026-0649, and RUSTSEC-2026-0659, all
+  against `serde_json 1.0.154`, a dev dependency. The new lock holds
+  `serde_json 1.0.157`.
+
+The text of RUSTSEC-2026-0620 says three things. The bug is in the
+AVX-512 backend. Version 4.1.3 enables that backend on a nightly
+compiler only. X-only multiplication, as `x25519-dalek` uses it, is
+unaffected. `sanctuary` builds on stable.
+
+The old lock also held `serde 1.0.229`, which was yanked. The CI step
+now runs plain `cargo audit`, and the `--ignore RUSTSEC-2026-0387`
+exception is gone. Two allowed warnings remain, and neither fails the
+audit. `basic-toml 0.1.10` is unmaintained, under RUSTSEC-2026-0374.
+`pin-project-lite 0.2.17` is yanked. Both arrive through `age`. The
+advisory database was the snapshot of 2026-12-19.
+
+`tests/conformance/interop.rs` is new and holds eight tests. They
+port no Go test. Each drives both programs against one vault, in both
+orders: the Go version first and `sanctuary` second, then the
+reverse. Until now that check was done by hand, and each step above
+records its own.
+
+- One program runs `init` and stores secrets, and the other reads
+  each back. `get`, `reveal`, `list`, `stale`, and `show` print the
+  same bytes from both. Both refuse an empty value.
+- The two write versions 1, 2, and 3 of one secret in turn, then
+  `disable`, `delete`, and `purge` it. Both agree after each step.
+- One runs `passwd`. The other reads with the new passphrase, and
+  both refuse the old one.
+- Each runs `rekey` in turn, with reads and a write by the other in
+  between. After each rekey the stored recipient is an X25519
+  recipient, and the identity opens and matches it. No `.new` or
+  `.tmp` file is left.
+- One runs `migrate` on a format 1 vault, and the other reads it.
+  Both then report it already current.
+- One runs `exec`, and the child gets the env-named secrets the other
+  stored.
+- One writes values whose framed plaintext is 65535, 65536, and 65537
+  bytes, the edge of age's 64 KiB chunk. The other reads them.
+- After `get`, `reveal`, `list`, `show`, and `stale` by either
+  program, every row of every table is unchanged. So is the identity
+  file. `exec` is not among them: no test compares the rows after it.
+
+The eight do their work under `make test-oracle`. There the binary
+under test is the Go reference, and cargo has built `sanctuary`
+beside it. Under plain `cargo test` there is no Go binary to pair
+with. Each of the eight returns at once and checks nothing, and cargo
+still counts it as passed. The note each one prints shows with
+`--nocapture`. So `make test-oracle` alone checks that the two share
+a vault, and the CI workflow runs it. The harness gained
+`support::sandboxed_as`, `Fixture::command_as`, and the module
+`support::key`, with no change to existing behavior.
+
+The gate ran on Linux, in a container with rustc 1.100.1 and the Go
+reference built from commit `7e480a7`.
+
+- `cargo fmt --all -- --check` and
+  `cargo clippy --all-targets -- -D warnings` were clean. Those are
+  the two commands of `make lint`.
+- The conformance suite passed 254 of 254 against the Go reference,
+  on three runs in a row.
+- It passed 254 of 254 against `sanctuary`, on three runs in a row.
+  The eight `interop` tests are among them. Each returns at once
+  there and checks nothing, and still counts as passed.
+- The unit tests passed 160 of 160.
+- The suite held 245 tests before this move. It gained one for the
+  recipient wording and eight in `interop`.
+
+254 of 254 pass against both binaries. `make parity` reads 237 Go
+tests, 234 ported, 3 not ported.
+
 ## Done
 
-- [x] `cargo test` passes 245 of 245 conformance tests against the Rust
-      binary, on three runs in a row.
-- [x] `make test-oracle` passes 245 of 245 against the Go binary.
+- [x] `cargo test` passes 254 of 254 conformance tests against the Rust
+      binary, on three runs in a row. Eight of them are the `interop`
+      tests. Each returns at once there and checks nothing, and still
+      counts as passed.
+- [x] `make test-oracle` passes 254 of 254 against the Go binary, on
+      three runs in a row. The eight `interop` tests drive both
+      binaries there.
 - [x] All 22 tests in the "Ported as unit tests" table of
       `tests/PARITY.md` have a Rust unit test. The 3 left as not
       ported test log attribute groups, which the port does not have.
 - [x] `make parity` and `make lint` pass.
 - [x] A vault and identity made by the Go binary work under the Rust
       binary, and the reverse. Each step above records its own check.
+      The eight `interop` tests now check it in every run of
+      `make test-oracle`.
 
 Not done: `sanctuary` has never been run against a real vault.

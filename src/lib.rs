@@ -4,6 +4,9 @@
 //! command. The two share one vault format and one behavior. The
 //! conformance suite in `tests/` holds the port to that.
 //!
+//! The library target exists for that command and is internal to it. Its
+//! API may change in any release, a patch release included.
+//!
 //! The module boundaries are load-bearing. Secrets flow
 //! `secret → envelope → vault` and never backward. [`secret`] holds
 //! plaintext and nothing else. [`envelope`] seals and opens but never
@@ -15,6 +18,7 @@ pub mod color;
 pub mod envelope;
 pub mod identity;
 pub mod json;
+pub mod key;
 pub mod locked;
 pub mod logging;
 pub mod quote;

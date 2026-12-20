@@ -354,8 +354,8 @@ mod tests {
 
     #[test]
     fn a_foreign_recipient_is_refused() {
-        let key = age::x25519::Identity::generate();
-        let other = age::x25519::Identity::generate();
+        let key = crate::key::generate();
+        let other = crate::key::generate();
 
         verify_recipient(&key.to_public().to_string(), &key).expect("its own recipient");
 

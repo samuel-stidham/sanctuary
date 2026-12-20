@@ -15,9 +15,10 @@
 use std::io::Write;
 use std::iter;
 
-use age::x25519::{Identity, Recipient};
+use age::x25519::Identity;
 use zeroize::Zeroizing;
 
+use crate::key::Recipient;
 use crate::quote::quote;
 use crate::secret::{self, Value};
 
@@ -320,7 +321,7 @@ mod tests {
     // Go: TestSealOpenRoundTrip
     #[test]
     fn seal_open_round_trip() {
-        let identity = Identity::generate();
+        let identity = crate::key::generate();
         let bound = Bound::new(Some("FAKE_ENV"), Some("2030-01-02T00:00:00Z"));
 
         let blob = seal(&identity.to_public(), ADDRESS, &bound, &value()).expect("seal");
@@ -333,7 +334,7 @@ mod tests {
     // An empty field is the same as an absent one, in and out.
     #[test]
     fn empty_metadata_is_not_framed() {
-        let identity = Identity::generate();
+        let identity = crate::key::generate();
         let bound = Bound::new(Some(""), None);
 
         assert_eq!(bound, Bound::default());
@@ -350,7 +351,7 @@ mod tests {
     // Go: TestOpenWrongAddressFails
     #[test]
     fn open_wrong_address_fails() {
-        let identity = Identity::generate();
+        let identity = crate::key::generate();
         let blob = seal(&identity.to_public(), ADDRESS, &Bound::default(), &value()).expect("seal");
 
         let err = open(&identity, "api/v1/testing/other/1", &blob).expect_err("must refuse");
@@ -366,14 +367,14 @@ mod tests {
     #[test]
     fn open_wrong_identity_fails() {
         let blob = seal(
-            &Identity::generate().to_public(),
+            &crate::key::generate().to_public(),
             ADDRESS,
             &Bound::default(),
             &value(),
         )
         .expect("seal");
 
-        let err = open(&Identity::generate(), ADDRESS, &blob).expect_err("must refuse");
+        let err = open(&crate::key::generate(), ADDRESS, &blob).expect_err("must refuse");
 
         assert!(matches!(err, Error::DecryptFailed { .. }));
         assert!(
@@ -387,7 +388,7 @@ mod tests {
     // A newline in the address would let it forge header lines.
     #[test]
     fn seal_rejects_an_address_with_a_separator() {
-        let recipient = Identity::generate().to_public();
+        let recipient = crate::key::generate().to_public();
 
         let err = seal(
             &recipient,
@@ -409,7 +410,7 @@ mod tests {
     // Go: TestSealQuotesAnAddressCarryingANewline
     #[test]
     fn seal_quotes_an_address_carrying_a_newline() {
-        let recipient = Identity::generate().to_public();
+        let recipient = crate::key::generate().to_public();
 
         let message = seal(&recipient, SPOOFED, &Bound::default(), &value())
             .expect_err("must refuse")
@@ -432,7 +433,7 @@ mod tests {
     // With a newline in every field, the address is always the one named.
     #[test]
     fn seal_reports_the_first_invalid_field_deterministically() {
-        let recipient = Identity::generate().to_public();
+        let recipient = crate::key::generate().to_public();
         let everything = Bound::new(Some("A\nB"), Some("C\nD"));
 
         for _ in 0..20 {
@@ -470,7 +471,7 @@ mod tests {
     // Go: TestOpenLegacyQuotesAnAddressCarryingANewline
     #[test]
     fn open_legacy_quotes_an_address_carrying_a_newline() {
-        let identity = Identity::generate();
+        let identity = crate::key::generate();
         let blob = seal_raw(&identity, b"api/v1/other/1\nfake-value");
 
         let message = open_legacy(&identity, SPOOFED, &blob)
@@ -491,7 +492,7 @@ mod tests {
     // Go: TestOpenLegacyRoundTrip
     #[test]
     fn open_legacy_reads_the_version_one_frame() {
-        let identity = Identity::generate();
+        let identity = crate::key::generate();
         let blob = seal_raw(
             &identity,
             &[b"api/v1/testing/fake/1\n", FAKE_VALUE].concat(),

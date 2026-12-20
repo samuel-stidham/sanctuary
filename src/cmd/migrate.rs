@@ -95,7 +95,7 @@ fn repair_stragglers(
     globals: &Globals,
     vault_path: &Path,
     key: &age::x25519::Identity,
-    recipient: &age::x25519::Recipient,
+    recipient: &crate::key::Recipient,
 ) -> Result<(), Error> {
     let repaired = vault::repair_legacy_envelopes(vault_path, &recipient.to_string(), |row| {
         let address = canonical_address(row.name, row.number);
@@ -131,7 +131,7 @@ fn repair_stragglers(
 /// sealed is handed back, so the vault can make the column agree.
 fn migrate_reseal(
     key: &age::x25519::Identity,
-    recipient: &age::x25519::Recipient,
+    recipient: &crate::key::Recipient,
     row: &MigrateRow<'_>,
 ) -> Result<Resealed, ResealFailure> {
     let address = canonical_address(row.name, row.number);
@@ -186,7 +186,7 @@ mod tests {
 
     #[test]
     fn advice_for_a_failed_reseal_is_given_once() {
-        let key = age::x25519::Identity::generate();
+        let key = crate::key::generate();
         let err = envelope::open(&key, "api/v1/api/one/1", b"not an envelope")
             .expect_err("a corrupt envelope");
 

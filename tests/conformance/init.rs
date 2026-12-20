@@ -23,7 +23,7 @@ fn init_end_to_end() {
     // The vault opens and stores a parseable recipient.
     let recipient = fixture.recipient();
     recipient
-        .parse::<age::x25519::Recipient>()
+        .parse::<crate::support::key::Recipient>()
         .expect("the stored recipient must parse as an X25519 recipient");
 
     // The identity file decrypts with the passphrase, trailing newline
