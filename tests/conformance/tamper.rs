@@ -559,6 +559,38 @@ fn set_refuses_a_stored_recipient_that_is_not_canonical() {
     assert_eq!(fixture.reveal_value("api/accepted"), VALUE_ONE);
 }
 
+// A stored recipient of the wrong type is refused with the reason the
+// Go original gives, to the last byte. An upper-case copy reads as
+// type `AGE`. A post-quantum recipient, which `age-keygen` now makes by
+// default, reads as type `age1pq`.
+#[test]
+fn set_names_the_type_of_a_stored_recipient_of_the_wrong_type() {
+    let fixture = Fixture::new();
+    let recipient = fixture.recipient();
+    let post_quantum = age::pq::Identity::generate().to_public().to_string();
+
+    assert!(post_quantum.starts_with("age1pq1"), "{post_quantum}");
+
+    for (edited, kind) in [(recipient.to_uppercase(), "AGE"), (post_quantum, "age1pq")] {
+        fixture.swap_recipient(&edited);
+
+        let refused = fixture.fail("fake-value", &["set", "api/refused"]);
+
+        assert_eq!(
+            refused.stderr,
+            format!(
+                "ERRO seal api/refused: stored recipient does not parse: malformed recipient \
+                 \"{edited}\": invalid type \"{kind}\"\n"
+            )
+        );
+        assert!(refused.stdout.is_empty(), "{}", refused.stdout);
+    }
+
+    fixture.swap_recipient(&recipient);
+
+    assert_eq!(fixture.ok("", &["list", "--json"]).stdout, "[]\n");
+}
+
 /// Rewrites a secret's name to one that forges a log record with its
 /// newline and carries a live erase-line escape sequence. The name
 /// grammar is enforced on write, so no verb can store this name.

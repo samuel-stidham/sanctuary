@@ -419,7 +419,7 @@ mod tests {
     fn written_identity_decrypts_to_one_key_line() {
         let directory = tempfile::tempdir().expect("temp dir");
         let path = directory.path().join("config").join("identity.age");
-        let key = age::x25519::Identity::generate();
+        let key = crate::key::generate();
 
         write(&path, &key, &passphrase("fake-passphrase")).expect("write");
 
@@ -443,7 +443,7 @@ mod tests {
 
         write(
             &path,
-            &age::x25519::Identity::generate(),
+            &crate::key::generate(),
             &passphrase("fake-passphrase"),
         )
         .expect("write");
@@ -460,7 +460,7 @@ mod tests {
     fn write_never_overwrites() {
         let directory = tempfile::tempdir().expect("temp dir");
         let path = directory.path().join("config").join("identity.age");
-        let key = age::x25519::Identity::generate();
+        let key = crate::key::generate();
 
         write(&path, &key, &passphrase("fake-passphrase")).expect("first write");
 
@@ -485,7 +485,7 @@ mod tests {
 
         let refused = write(
             &loose.join("identity.age"),
-            &age::x25519::Identity::generate(),
+            &crate::key::generate(),
             &passphrase("fake-passphrase"),
         )
         .expect_err("a loose directory");
@@ -506,8 +506,7 @@ mod tests {
         let path = directory.path().join("config").join("identity.age");
         let bytes = Passphrase::new(Zeroizing::new(vec![0xff, 0xfe]));
 
-        let refused =
-            write(&path, &age::x25519::Identity::generate(), &bytes).expect_err("not text");
+        let refused = write(&path, &crate::key::generate(), &bytes).expect_err("not text");
 
         assert!(matches!(refused, Error::PassphraseNotText));
         assert!(!path.exists());
@@ -540,7 +539,7 @@ mod tests {
     fn a_written_identity_loads_back() {
         let directory = tempfile::tempdir().expect("temp dir");
         let path = directory.path().join("config").join("identity.age");
-        let key = age::x25519::Identity::generate();
+        let key = crate::key::generate();
 
         write(&path, &key, &passphrase("fake-passphrase")).expect("write");
 
@@ -556,7 +555,7 @@ mod tests {
 
         write(
             &path,
-            &age::x25519::Identity::generate(),
+            &crate::key::generate(),
             &passphrase("fake-passphrase"),
         )
         .expect("write");
@@ -575,7 +574,7 @@ mod tests {
     #[test]
     fn surrounding_whitespace_is_tolerated() {
         let directory = tempfile::tempdir().expect("temp dir");
-        let key = age::x25519::Identity::generate();
+        let key = crate::key::generate();
         let content = format!("\n {}\r\n\n", key.to_string().expose_secret());
         let path = identity_file(
             directory.path(),
@@ -590,7 +589,7 @@ mod tests {
     #[test]
     fn content_that_is_not_a_key_is_malformed_and_never_quoted() {
         let directory = tempfile::tempdir().expect("temp dir");
-        let key = age::x25519::Identity::generate();
+        let key = crate::key::generate();
         let lower = key.to_string().expose_secret().to_lowercase();
 
         for (index, content) in [
@@ -681,7 +680,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("temp dir");
         let path = directory.path().join("config").join("identity.age");
         let stale = directory.path().join("config").join("identity.age.tmp");
-        let key = age::x25519::Identity::generate();
+        let key = crate::key::generate();
 
         write(&path, &key, &passphrase("fake-old")).expect("write");
 

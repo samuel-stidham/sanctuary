@@ -8,6 +8,7 @@
 //! suite runs against this crate's own binary.
 
 pub mod envelope;
+pub mod key;
 pub mod pty;
 
 use std::ffi::OsStr;
@@ -93,9 +94,10 @@ pub fn command_name() -> String {
         .into_owned()
 }
 
-/// Whether the binary under test is the Go reference. Only tests of
+/// Whether the binary under test is the Go reference. Tests of
 /// presentation ask: the version line, and the bytes of help and usage
-/// errors, which belong to each binary's own argument parser.
+/// errors, which belong to each binary's own argument parser. The
+/// `interop` module asks too, to decide whether its scenarios run.
 pub fn is_reference() -> bool {
     command_name() == "safetybox"
 }
@@ -105,7 +107,14 @@ pub fn is_reference() -> bool {
 /// path and color override is dropped, so a run that forgets a flag
 /// lands in the sandbox rather than in the developer's own secrets.
 pub fn sandboxed(home: &Path) -> Command {
-    let mut command = Command::new(bin());
+    sandboxed_as(&bin(), home)
+}
+
+/// The same sandbox around a named binary. A test that pairs the Go
+/// reference with the Rust port runs both through here, so neither can
+/// reach a real vault.
+pub fn sandboxed_as(binary: &Path, home: &Path) -> Command {
+    let mut command = Command::new(binary);
 
     command.env("HOME", home);
 
@@ -419,7 +428,12 @@ impl Fixture {
     /// Global flags go before the verb: anything after the exec command
     /// name belongs to the child, never to safetybox.
     pub fn command(&self, args: &[&str]) -> Command {
-        let mut command = sandboxed(self.root());
+        self.command_as(&bin(), args)
+    }
+
+    /// The same command line for a named binary, in the same sandbox.
+    pub fn command_as(&self, binary: &Path, args: &[&str]) -> Command {
+        let mut command = sandboxed_as(binary, self.root());
 
         command
             .arg("--identity")
@@ -699,7 +713,7 @@ pub fn load_identity(path: &Path, passphrase: &str) -> age::x25519::Identity {
 
 /// A fresh keypair, for an attacker or a second identity.
 pub fn other_key() -> age::x25519::Identity {
-    age::x25519::Identity::generate()
+    key::generate()
 }
 
 /// Encrypts `plaintext` to `passphrase` the way an identity file is

@@ -70,11 +70,8 @@ jobs:
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked
 
-      # RUSTSEC-2026-0387 is the crypto-bigint advisory that arrives
-      # through age. README.md lists it under known issues. Remove the
-      # exception when age moves to a patched crypto-bigint.
       - name: Vulnerability scan
-        run: cargo audit --ignore RUSTSEC-2026-0387
+        run: cargo audit
 
   gitleaks:
     runs-on: ubuntu-latest

@@ -5,11 +5,12 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
-use age::x25519::{Identity, Recipient};
+use age::x25519::Identity;
 
 use super::cli::Globals;
 use super::{Error, hint, passphrase, paths, recipient};
 use crate::envelope::{self, Bound};
+use crate::key::Recipient;
 use crate::secret::Value;
 use crate::sys::PathError;
 use crate::vault::{self, Vault};
@@ -42,7 +43,7 @@ pub fn run(globals: &Globals) -> Result<(), Error> {
         "Passphrase for the new identity: ",
     )?;
 
-    let key = Identity::generate();
+    let key = crate::key::generate();
     let recipient = key.to_public().to_string();
 
     identity::write(&identity_path, &key, &passphrase).map_err(hint::identity)?;

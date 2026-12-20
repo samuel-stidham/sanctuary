@@ -8,7 +8,7 @@
 /// The tag of the Go release, as a literal so `concat!` can take it.
 macro_rules! tag {
     () => {
-        "v4.0.3"
+        "v4.1.0"
     };
 }
 
@@ -18,7 +18,7 @@ pub(crate) use tag;
 pub const TAG: &str = tag!();
 
 /// The commit that tag names.
-pub const COMMIT: &str = "f0578032f476e848bc55b18334792db05c9167b9";
+pub const COMMIT: &str = "7e480a7f6a78b9ca0e12a409a8928e1fd657530e";
 
 #[cfg(test)]
 mod tests {

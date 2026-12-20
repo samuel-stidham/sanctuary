@@ -15,7 +15,7 @@ pub fn address(name: &str, version: i64) -> String {
 }
 
 /// Encrypts `plaintext` to `recipient` with no framing of its own.
-pub fn seal(recipient: &age::x25519::Recipient, plaintext: &[u8]) -> Vec<u8> {
+pub fn seal(recipient: &super::key::Recipient, plaintext: &[u8]) -> Vec<u8> {
     age::encrypt(recipient, plaintext).expect("age encrypt")
 }
 

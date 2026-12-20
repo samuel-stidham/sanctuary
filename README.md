@@ -46,7 +46,7 @@ release it is compatible with in its version line.
 
 ```console
 $ sanctuary --version
-sanctuary 0.1.2 (Rust, compatible with safetybox v4.0.3)
+sanctuary 0.1.3 (Rust, compatible with safetybox v4.1.0)
 ```
 
 A behavior change lands in both versions. The Go release is tagged
@@ -58,8 +58,9 @@ Every command of the Go version is ported: `init`, `set`, `get`,
 `reveal`, `exec`, `passwd`, `rekey`, `migrate`, `show`, `list`,
 `stale`, `disable`, `delete`, and `purge`. Each one reads and writes
 the vault and the identity the Go version uses, and prints what the Go
-version prints. sanctuary passes all 245 tests of the shared suite, as
-the Go version does.
+version prints. sanctuary passes all 254 tests of the shared suite, as
+the Go version does. Eight of those tests drive both versions against
+one vault, and check nothing under plain `cargo test`.
 
 sanctuary has only been run against test vaults so far. Back up the
 vault file and the identity file before the first run against real
@@ -73,8 +74,16 @@ as a black box, so it tests behavior and never the code behind it.
 
 The Go binary must pass every test before a result from the Rust binary
 counts. A test is never edited to make the port pass. The suite
-currently holds 245 tests, and [tests/PARITY.md](tests/PARITY.md) maps
+currently holds 254 tests, and [tests/PARITY.md](tests/PARITY.md) maps
 each Go test to its counterpart here.
+
+Eight of those tests drive both binaries against one vault and one
+identity. Each runs in both orders: the Go version first and sanctuary
+second, then the reverse. Each program must read what the other wrote,
+and change it without harm to the other. These tests need the Go
+binary, so `make test-oracle` runs them. Under plain `cargo test`
+there is no Go binary to pair with. Each of the eight returns at once
+and checks nothing, and cargo still counts it as passed.
 
 The reference is built from a pinned commit of the Go repository.
 `src/reference.rs` records that commit and its tag, and nothing else
@@ -87,7 +96,7 @@ sanctuary differs from the Go version in presentation only.
 | What | Go version | Rust version |
 | --- | --- | --- |
 | Command name, in help and in hints | `safetybox` | `sanctuary` |
-| Version line | `safetybox version v4.0.3` | `sanctuary 0.1.2 (Rust, compatible with safetybox v4.0.3)` |
+| Version line | `safetybox version v4.1.0` | `sanctuary 0.1.3 (Rust, compatible with safetybox v4.1.0)` |
 | Banner and name on the root help page | `SAFETYBOX`, then `Safetybox` | `SANCTUARY`, then `Sanctuary` |
 | Help layout | cobra | laid out by sanctuary, in clap's vocabulary |
 | Wording of an unknown flag or an unknown command | cobra | clap, cut to one line |
@@ -131,19 +140,28 @@ The suite never touches a real vault. Each test runs in its own
 temporary home directory, with the `SAFETYBOX_*` and `XDG_*` variables
 removed.
 
-## Known issues
+## Security
 
-`cargo audit` reports RUSTSEC-2026-0387 against `crypto-bigint 0.5.5`.
-sanctuary does not depend on that crate directly. It arrives through
-`age`, which needs `p256` for its tagged and SSH recipient types, and
-`age` does not make `p256` optional.
+sanctuary seals every value to an X25519 key, and X25519 keys are not
+post-quantum. `age` 0.13.0 deprecates X25519 key generation and its
+X25519 recipient type for that reason. sanctuary uses both, and prints
+no warning about this.
 
-sanctuary uses X25519 keys and a scrypt-protected identity only. It
-never builds or opens the recipient types that use `p256`, so no code
-path of sanctuary calls the affected crate.
+Whoever keeps a copy of the vault file could decrypt its sealed values
+later, once a quantum computer can break X25519. A backup of the vault
+file is such a copy. sanctuary has no server and no network code of
+its own. The passphrase guards the identity file, and adds nothing to
+the encryption of the values. The identity file is a different case:
+it is sealed with a passphrase through scrypt, and `age` labels that
+encryption post-quantum.
 
-This will be fixed when `age` releases a version on a patched
-`crypto-bigint`. sanctuary will move to that release then.
+The key type stays because it is part of the on-disk format the two
+versions share. A post-quantum key would change the recipient stored
+in the vault, every envelope, and the key in the identity file.
+sanctuary has no post-quantum key option, and `rekey` generates
+another X25519 key. The Go version's
+[changelog](https://github.com/samuel-stidham/safetybox/blob/main/CHANGELOG.md)
+carries a fuller note, under 4.1.0.
 
 ## License
 

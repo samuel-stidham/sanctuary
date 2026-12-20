@@ -355,7 +355,7 @@ fn describe_sqlite(err: &rusqlite::Error) -> String {
         other => return other.to_string(),
     };
 
-    let code = failure.extended_code;
+    let code = failure.extended_code.get();
 
     // SAFETY: sqlite3_errstr takes any integer and returns a pointer
     // to a static, NUL-terminated string that is never freed.
